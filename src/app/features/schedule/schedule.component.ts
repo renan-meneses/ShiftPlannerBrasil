@@ -43,25 +43,25 @@ const SEVERITY_MARK: Record<ValidationSeverity, string> = {
       </div>
 
       <!-- Controls -->
-      <div class="card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+      <div class="card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,minmax(0,1fr))] gap-3 items-end">
         <div>
           <label class="label" for="month">Mês</label>
           <div class="flex gap-1">
             <button type="button" class="btn !px-2" (click)="changeMonth(-1)" aria-label="Mês anterior"><app-icon name="chevronLeft" [size]="16" /></button>
-            <input id="month" type="month" class="input" [value]="config().month" (change)="setMonth($any($event.target).value)" />
+            <input id="month" type="month" class="input min-w-0" [value]="config().month" (change)="setMonth($any($event.target).value)" />
             <button type="button" class="btn !px-2" (click)="changeMonth(1)" aria-label="Próximo mês"><app-icon name="chevronRight" [size]="16" /></button>
           </div>
         </div>
         <div>
           <label class="label" for="regime">Regime</label>
           <select id="regime" class="input" [value]="config().regime" (change)="setRegime($any($event.target).value)">
-            @for (r of regimes; track r) { <option [value]="r">{{ regimeLabel(r) }}</option> }
+            @for (r of regimes; track r) { <option [value]="r" [selected]="r === config().regime">{{ regimeLabel(r) }}</option> }
           </select>
         </div>
         <div>
           <label class="label" for="sector">Preset do setor</label>
           <select id="sector" class="input" [value]="config().sector" (change)="applySector($any($event.target).value)">
-            @for (s of sectors; track s) { <option [value]="s">{{ sectorLabel(s) }}</option> }
+            @for (s of sectors; track s) { <option [value]="s" [selected]="s === config().sector">{{ sectorLabel(s) }}</option> }
           </select>
         </div>
         <div>
@@ -80,7 +80,7 @@ const SEVERITY_MARK: Record<ValidationSeverity, string> = {
 
       @if (isTransition()) {
         <div role="note" class="card p-3 border-indigo-300 bg-indigo-50 dark:bg-indigo-950 text-sm text-indigo-900 dark:text-indigo-200">
-          <strong>Mês de mudança de vigência:</strong> a phase legal altera-se durante {{ monthLabel() }}. As regras semanais são avaliadas conforme a data de cada semana.
+          <strong>Mês de mudança de vigência:</strong> a fase legal altera-se durante {{ monthLabel() }}. As regras semanais são avaliadas conforme a data de cada semana.
         </div>
       }
 
@@ -91,13 +91,13 @@ const SEVERITY_MARK: Record<ValidationSeverity, string> = {
           <div>
             <label class="label" for="covShift">Turno</label>
             <select id="covShift" class="input !w-56" [value]="selectedCoverageShift()" (change)="selectedCoverageShift.set($any($event.target).value)">
-              @for (s of state.shifts(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }
+              @for (s of state.shifts(); track s.id) { <option [value]="s.id" [selected]="s.id === selectedCoverageShift()">{{ s.name }}</option> }
             </select>
           </div>
           <div>
             <label class="label" for="covDay">Dia da semana</label>
             <select id="covDay" class="input !w-40" [value]="selectedCoverageDay()" (change)="selectedCoverageDay.set($any($event.target).value)">
-              @for (d of weekdays; track d) { <option [value]="d">{{ WEEKDAY_SHORT[d] }}</option> }
+              @for (d of weekdays; track d) { <option [value]="d" [selected]="d === +selectedCoverageDay()">{{ WEEKDAY_SHORT[d] }}</option> }
             </select>
           </div>
           <div>
@@ -108,12 +108,12 @@ const SEVERITY_MARK: Record<ValidationSeverity, string> = {
         </div>
       </details>
 
-      @if (schedule(); as sched) {
+      @if (schedule()) {
         <!-- Validation summary -->
         <div class="card p-4 flex flex-wrap items-center gap-3">
           <span class="text-sm font-semibold">Status:</span>
           <app-status-badge [status]="validation()!.status" />
-          <span class="text-xs muted">{{ sched.status === 'viavel' ? 'Solução sem violações nas regras verificadas' : 'Escala não conforme — revise os conflitos antes de usar' }}</span>
+          <span class="text-xs muted">{{ statusHint() }}</span>
           <div class="ml-auto flex flex-wrap gap-2 text-xs">
             <span class="badge text-red-700 bg-red-50 dark:text-red-300 dark:bg-red-950">✕ {{ severityCount('violacao') }} violações</span>
             <span class="badge text-indigo-700 bg-indigo-50 dark:text-indigo-300 dark:bg-indigo-950">? {{ severityCount('pendente') }} pendentes</span>
@@ -135,7 +135,7 @@ const SEVERITY_MARK: Record<ValidationSeverity, string> = {
           <span class="font-semibold">Editar célula(s):</span>
           @for (c of codes; track c) {
             <button type="button" class="btn !py-1 !px-2 text-xs" [class.btn-primary]="selectedCode() === c" (click)="selectedCode.set(c)" [attr.aria-label]="'Selecionar código ' + c + ' ' + cellLabel(c)">
-              {{ c }} <span class="hidden sm:inline muted">{{ cellLabel(c) }}</span>
+              {{ c }} <span class="hidden sm:inline" [class.muted]="selectedCode() !== c">{{ cellLabel(c) }}</span>
             </button>
           }
           <button type="button" class="btn !py-1 !px-2 text-xs" (click)="applyCode()" [disabled]="!selectedKeys().size">Aplicar a {{ selectedKeys().size }} célula(s)</button>
@@ -143,7 +143,7 @@ const SEVERITY_MARK: Record<ValidationSeverity, string> = {
           <button type="button" class="btn !py-1 !px-2 text-xs" (click)="lockSelected(true)" [disabled]="!selectedKeys().size" aria-label="Bloquear células selecionadas"><app-icon name="lock" [size]="13" /> Bloquear</button>
           <button type="button" class="btn !py-1 !px-2 text-xs" (click)="lockSelected(false)" [disabled]="!selectedKeys().size" aria-label="Desbloquear células selecionadas"><app-icon name="unlock" [size]="13" /> Desbloquear</button>
           <button type="button" class="btn !py-1 !px-2 text-xs" (click)="clearSelection()" [disabled]="!selectedKeys().size">Limpar seleção</button>
-          <span class="muted text-xs ml-auto">Clique para selecionar · Shift+clique para múltipla escolha · Cadeado bloqueia edição automática</span>
+          <span class="muted text-xs ml-auto">Clique ou toque para marcar e desmarcar células · Cadeado bloqueia edição automática</span>
         </div>
 
         <!-- Filters -->
@@ -203,7 +203,8 @@ const SEVERITY_MARK: Record<ValidationSeverity, string> = {
                           [class]="cellClasses(cell, conflictAt(emp.id, d))"
                           [class.ring-2]="selectedKeys().has(emp.id + '|' + d)"
                           [class.ring-indigo-500]="selectedKeys().has(emp.id + '|' + d)"
-                          (click)="onCellClick($event, emp.id, d)"
+                          (click)="toggleCell(emp.id, d)"
+                          [attr.aria-pressed]="selectedKeys().has(emp.id + '|' + d)"
                           [attr.aria-label]="cellLabel(cell.code) + ' em ' + d + ' para ' + emp.fullName + (conflictAt(emp.id, d) ? ', com ' + conflictAt(emp.id, d) : '') + (cell.locked ? ', bloqueada' : '')"
                           [attr.title]="cellTitle(cell, conflictAt(emp.id, d))"
                         >
@@ -361,6 +362,12 @@ export class ScheduleComponent {
   severityCount(sev: ValidationSeverity): number {
     return this.validation()?.issues.filter((i) => i.severity === sev).length ?? 0;
   }
+  statusHint(): string {
+    const status = this.validation()?.status;
+    if (status === 'violacao') return 'Escala não conforme — revise os conflitos antes de usar';
+    if (status === 'pendente') return 'Sem violações identificadas, mas há pendências a confirmar';
+    return 'Solução sem violações nas regras verificadas';
+  }
   cellLabel(code: CellCode): string { return CELL_LABELS[code]; }
   regimeLabel(r: RegimeTipo): string { return REGIME_LABELS[r]; }
   sectorLabel(s: SectorPreset): string { return SECTOR_LABELS[s]; }
@@ -403,17 +410,11 @@ export class ScheduleComponent {
     return `${CELL_LABELS[cell.code]} · ${cell.minutes ?? 0} min${cell.shiftId ? ' · ' + this.shiftName(cell.shiftId) : ''}${cell.locked ? ' · BLOQUEADA' : ''}${conflict ? ' · ' + conflict.toUpperCase() : ''}`;
   }
 
-  onCellClick(event: MouseEvent, empId: string, date: string): void {
+  toggleCell(empId: string, date: string): void {
     const key = `${empId}|${date}`;
     this.selectedKeys.update((set) => {
       const next = new Set(set);
-      if (event.shiftKey || event.metaKey || event.ctrlKey) {
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-      } else {
-        next.clear();
-        next.add(key);
-      }
+      if (!next.delete(key)) next.add(key);
       return next;
     });
   }
@@ -473,12 +474,16 @@ export class ScheduleComponent {
 
   setMonth(month: string): void {
     if (!/^\d{4}-\d{2}$/.test(month)) return;
+    this.clearSelection();
     this.state.updateConfig({ month });
   }
-  changeMonth(delta: number): void { this.state.updateConfig({ month: shiftMonth(this.config().month, delta) }); }
+  changeMonth(delta: number): void { this.setMonth(shiftMonth(this.config().month, delta)); }
   setRegime(regime: RegimeTipo): void { this.state.updateConfig({ regime }); }
   setOffPreference(consecutiveDaysOff: ScheduleConfigOff): void { this.state.updateConfig({ consecutiveDaysOff }); }
-  setScenario(scenarioKind: ScheduleConfigScenario): void { this.state.updateConfig({ scenarioKind }); }
+  setScenario(scenarioKind: ScheduleConfigScenario): void {
+    this.clearSelection();
+    this.state.updateConfig({ scenarioKind });
+  }
 
   applySector(sector: SectorPreset): void {
     const preset = SECTOR_PRESETS[sector];

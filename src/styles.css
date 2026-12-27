@@ -38,6 +38,9 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Spacing and type use rem, so the root size drives the whole interface density. */
+html[data-density="compact"] { font-size: 14px; }
+
 * { box-sizing: border-box; }
 
 button, input, select, textarea { font: inherit; }

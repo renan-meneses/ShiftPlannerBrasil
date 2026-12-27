@@ -297,6 +297,7 @@ export class EmployeesComponent {
       id: emp.id,
       fullName: emp.fullName,
       sexo: emp.sexo,
+      status: emp.status,
       role: emp.role,
       department: emp.department,
       regime: emp.regime,

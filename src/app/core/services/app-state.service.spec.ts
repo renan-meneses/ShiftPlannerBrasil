@@ -42,6 +42,19 @@ describe('AppStateService — estado reativo, persistência e edição', () => {
     expect(state.currentSchedule()!.cells.find((c) => c.employeeId === first.employeeId && c.date === first.date)!.code).toBe('A');
   });
 
+  it('descarta o desfazer ao trocar de mês, sem misturar células entre escalas', () => {
+    const state = TestBed.inject(AppStateService);
+    state.updateConfig({ month: '2027-03' });
+    state.generate();
+    state.updateConfig({ month: '2027-02' });
+    state.generate();
+    const cell = state.currentSchedule()!.cells[0];
+    state.editCells([{ employeeId: cell.employeeId, date: cell.date, code: 'A' }]);
+    state.updateConfig({ month: '2027-03' });
+    state.undo();
+    expect(state.currentSchedule()!.cells.every((c) => c.date.startsWith('2027-03'))).toBe(true);
+  });
+
   it('bloqueia e troca células sem alterar células bloqueadas', () => {
     const state = TestBed.inject(AppStateService);
     state.updateConfig({ month: '2027-02' });
