@@ -29,6 +29,10 @@ yarn-error.log
 !.vscode/mcp.json
 .history/*
 
+# Test reports
+/playwright-report
+/test-results
+
 # Miscellaneous
 /.angular/cache
 .sass-cache/
