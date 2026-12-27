@@ -32,9 +32,10 @@ const NAV: NavItem[] = [
       <!-- Mobile top bar -->
       <header class="lg:hidden flex items-center justify-between px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 no-print">
         <div class="flex items-center gap-2">
-          <button type="button" class="btn !px-2" (click)="menuOpen.set(!menuOpen())" aria-label="Abrir menu" aria-expanded="false">
+          <button type="button" class="btn !px-2" (click)="menuOpen.set(!menuOpen())" [attr.aria-label]="menuOpen() ? 'Fechar menu' : 'Abrir menu'" [attr.aria-expanded]="menuOpen()">
             <app-icon [name]="menuOpen() ? 'x' : 'menu'" />
           </button>
+          <img src="logo.svg" alt="" width="28" height="28" />
           <span class="font-bold text-indigo-600 dark:text-indigo-400">Shift Planner</span>
         </div>
         <button type="button" class="btn !px-2" (click)="toggleTheme()" [attr.aria-label]="isDark() ? 'Ativar tema claro' : 'Ativar tema escuro'">
@@ -49,7 +50,7 @@ const NAV: NavItem[] = [
         [class.lg:block]="true"
       >
         <div class="px-5 py-5 hidden lg:flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white grid place-items-center font-bold">SP</div>
+          <img src="logo.svg" alt="" width="36" height="36" />
           <div>
             <div class="font-bold leading-tight text-sm">Shift Planner Brasil</div>
             <div class="text-xs muted">Planejamento 6x1 → 5x2</div>

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
-import { Router, RouterOutlet } from '@angular/router';
+import { RouterOutlet } from '@angular/router';
 import { AppStateService } from './core/services/app-state.service';
 
 @Component({
@@ -11,12 +11,8 @@ import { AppStateService } from './core/services/app-state.service';
 })
 export class App implements OnInit {
   private readonly state = inject(AppStateService);
-  private readonly router = inject(Router);
 
   ngOnInit(): void {
     this.state.applyTheme();
-    if (this.router.url === '/' || this.router.url === '') {
-      void this.router.navigateByUrl('/dashboard');
-    }
   }
 }

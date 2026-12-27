@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AppStateService } from '../../core/services/app-state.service';
 import { RegimeTipo, REGIME_LABELS, SECTOR_LABELS, SectorPreset, ValidationSeverity } from '../../domain/enums/regime.enum';
 import { AbsenceRecord, Employee, Schedule, Shift } from '../../domain/models/domain.models';
@@ -45,7 +45,7 @@ import { ChartConfiguration } from 'chart.js';
             <app-status-badge [status]="statusFor(s.id)" />
             <span class="text-xs muted">{{ issueCountFor(s.id) }} ocorrência(s)</span>
             <div class="ml-auto flex flex-wrap gap-2">
-              <button type="button" class="btn !py-1" (click)="open(s.config.month)">Abrir no gerador</button>
+              <button type="button" class="btn !py-1" (click)="open(s)">Abrir no gerador</button>
               <button type="button" class="btn btn-danger !py-1" (click)="remove(s.id)" aria-label="Excluir escala"><app-icon name="trash" [size]="14" /></button>
             </div>
           </div>
@@ -61,13 +61,13 @@ import { ChartConfiguration } from 'chart.js';
 })
 export class HistoryComponent {
   protected readonly state = inject(AppStateService);
-  readonly selectedMonth = signal<string | null>(null);
+  private readonly router = inject(Router);
   readonly ordered = computed(() => [...this.state.schedules()].sort((a, b) => b.config.month.localeCompare(a.config.month)));
   private readonly validationCache = computed(() => {
     const map = new Map<string, { status: ValidationSeverity; count: number }>();
     const all = this.state.schedules();
     for (const s of all) {
-      const earlier = all.filter((x) => x.config.month < s.config.month).sort((a, b) => a.config.month.localeCompare(b.config.month)).flatMap((x) => x.cells);
+      const earlier = all.filter((x) => x.config.month < s.config.month && x.config.scenarioKind !== 'comparativo').sort((a, b) => a.config.month.localeCompare(b.config.month)).flatMap((x) => x.cells);
       const result = this.state.validation() && this.state.currentSchedule()?.id === s.id
         ? this.state.validation()!
         : (() => {
@@ -100,9 +100,9 @@ export class HistoryComponent {
     };
   }
 
-  open(month: string): void {
-    this.state.updateConfig({ month });
-    this.selectedMonth.set(month);
+  open(schedule: Schedule): void {
+    this.state.updateConfig(schedule.config);
+    void this.router.navigateByUrl('/escalas');
   }
   remove(id: string): void {
     if (confirm('Excluir esta escala do histórico?')) this.state.deleteSchedule(id);

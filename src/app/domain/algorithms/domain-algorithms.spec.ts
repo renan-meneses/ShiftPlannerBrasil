@@ -84,6 +84,30 @@ describe('calculateWorkforce — estimativa e comprovação por gerador', () => 
     expect(weekdaysLabel([1, 3])).toBe('Seg, Qua');
     expect(shiftDemandLabel(config, SHIFTS)).toContain('3/dia');
   });
+
+  it('aponta déficit e o impacto da migração quando a demanda supera a equipe', () => {
+    const config = makeConfig({
+      month: '2027-02',
+      regime: '5x2-40',
+      coverage: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ shiftId: 'linear-8h24', dayOfWeek, minEmployees: 5 })),
+    });
+    // 5 × 8h24 × 28 dias = 1176h; cada pessoa entrega 42h × 4 semanas = 168h
+    const res = calculateWorkforce({ config, employees: [makeEmployee()], shifts: SHIFTS });
+    expect(res.estimatedRequired).toBe(7);
+    expect(res.deficit).toBe(6);
+    expect(res.surplus).toBe(0);
+    expect(res.recommendations.some((r) => r.includes('déficit de 6'))).toBe(true);
+    expect(res.recommendations.some((r) => r.includes('Migração 6x1 → 5x2'))).toBe(true);
+  });
+
+  it('orienta a configurar a cobertura e a simular a transição no regime histórico', () => {
+    const config = makeConfig({ month: '2026-11', regime: '6x1', shiftIds: [], coverage: [] });
+    const res = calculateWorkforce({ config, employees: [makeEmployee()], shifts: SHIFTS });
+    expect(res.coveragePercent).toBe(100);
+    expect(res.recommendations.some((r) => r.includes('Regime 6x1 é histórico'))).toBe(true);
+    expect(res.recommendations.some((r) => r.includes('Configure pelo menos um turno'))).toBe(true);
+    expect(shiftDemandLabel(config, SHIFTS)).toBe('Sem cobertura mínima configurada');
+  });
 });
 
 describe('métricas, catálogo e utilitários', () => {

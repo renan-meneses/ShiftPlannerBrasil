@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays, dayOfWeek, monthDays } from '../../shared/utils/date.utils';
 import { CellCode } from '../enums/regime.enum';
 import { AbsenceRecord, Employee, ScheduleCell } from '../models/domain.models';
+import { createDefaultConfig, createDemoEmployees } from '../../core/config/seed-data';
 import { SHIFTS, makeConfig, makeEmployee, makeSchedule } from '../../testing/fixtures';
 import { validateSchedule } from '../validators/schedule-validator';
 import { assessFeasibility, generateSchedule, GenerationInput } from './schedule-generator';
@@ -100,6 +101,16 @@ describe('generateSchedule — gerador determinístico de restrições', () => {
     expect(out.validation.issues.some((i) => i.ruleId === 'ESCALA-12X36-AUTORIZACAO')).toBe(false);
   });
 
+  it('mantém as 36h de descanso do 12x36 na virada do mês, com ou sem data-âncora', () => {
+    for (const cycleAnchorDate of ['2026-12-01', undefined]) {
+      const employees = [makeEmployee({ id: 'p1', sexo: 'M', regime: '12x36', defaultShiftId: 'plantao-12x36', cycleAnchorDate })];
+      const first = generateSchedule(baseInput({ config: makeConfig({ month: '2026-12' }), employees }));
+      const second = generateSchedule(baseInput({ config: makeConfig({ month: '2027-01' }), employees, historyCells: first.schedule.cells }));
+      expect(second.schedule.cells.some((c) => c.code === 'P')).toBe(true);
+      expect(second.validation.issues.some((i) => i.ruleId === 'ESCALA-12X36-DESCANSO')).toBe(false);
+    }
+  });
+
   it('lida com turnos noturnos que atravessam a meia-noite', () => {
     const config = makeConfig({
       month: '2027-02',
@@ -166,4 +177,14 @@ describe('generateSchedule — gerador determinístico de restrições', () => {
       expect(out.schedule.cells.filter((c) => c.date === monday && (c.code === 'T' || c.code === 'HE')).length).toBeGreaterThanOrEqual(1);
     }
   });
+
+  it('gera a escala de demonstração por quatro meses seguidos sem violações', () => {
+    const employees = createDemoEmployees();
+    const historyCells: ScheduleCell[] = [];
+    for (const month of ['2026-12', '2027-01', '2027-02', '2027-03']) {
+      const out = generateSchedule({ config: { ...createDefaultConfig(month), maxGenerationMs: 10_000 }, employees, shifts: SHIFTS, historyCells });
+      expect(out.validation.issues.filter((i) => i.severity === 'violacao').map((i) => `${i.ruleId} ${i.employeeName} ${i.date}`)).toEqual([]);
+      historyCells.push(...out.schedule.cells);
+    }
+  }, 30_000);
 });

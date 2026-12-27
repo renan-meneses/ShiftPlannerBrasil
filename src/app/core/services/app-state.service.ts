@@ -38,13 +38,13 @@ export class AppStateService {
 
   readonly activeEmployees = computed(() => this.employees().filter((e) => e.status === 'ativo'));
   readonly currentSchedule = computed(() => {
-    const month = this.config().month;
-    return this.schedules().find((s) => s.config.month === month && s.config.scenarioKind === 'vigente') ?? null;
+    const { month, scenarioKind } = this.config();
+    return this.schedules().find((s) => s.config.month === month && s.config.scenarioKind === scenarioKind) ?? null;
   });
   readonly historyCells = computed(() => {
     const month = this.config().month;
     return this.schedules()
-      .filter((s) => s.config.month < month)
+      .filter((s) => s.config.month < month && s.config.scenarioKind !== 'comparativo')
       .sort((a, b) => a.config.month.localeCompare(b.config.month))
       .flatMap((s) => s.cells);
   });
@@ -103,17 +103,26 @@ export class AppStateService {
 
   applyTheme(): void {
     document.documentElement.classList.toggle('dark', this.preferences().theme === 'dark');
+    document.documentElement.dataset['density'] = this.preferences().density;
   }
 
   updatePreferences(patch: Partial<PersistedState['preferences']>): void {
     this.preferences.update((p) => ({ ...p, ...patch }));
-    if (patch.theme) document.documentElement.classList.toggle('dark', patch.theme === 'dark');
+    this.applyTheme();
     this.persist();
   }
 
   updateConfig(patch: Partial<ScheduleConfig>): void {
-    this.config.update((c) => ({ ...c, ...patch }));
+    const before = this.config();
+    this.config.set({ ...before, ...patch });
+    // Snapshots belong to one schedule: never replay them over another month or scenario.
+    if (this.config().month !== before.month || this.config().scenarioKind !== before.scenarioKind) this.clearEditHistory();
     this.persist();
+  }
+
+  private clearEditHistory(): void {
+    this.undoStack.set([]);
+    this.redoStack.set([]);
   }
 
   // ---- Employees ----
@@ -193,10 +202,9 @@ export class AppStateService {
     });
     this.upsertSchedule(result.schedule);
     this.lastGeneration.set(result);
-    this.undoStack.set([]);
-    this.redoStack.set([]);
+    this.clearEditHistory();
     this.notify(
-      result.schedule.status === 'viavel' ? 'success' : 'error',
+      { viavel: 'success', parcial: 'info', inviavel: 'error' }[result.schedule.status] as 'success' | 'info' | 'error',
       result.schedule.message ?? 'Escala processada.',
     );
     return result;
@@ -261,17 +269,19 @@ export class AppStateService {
   }
 
   undo(): void {
-    const snap = this.undoStack().pop();
+    const snap = this.undoStack().at(-1);
     const current = this.currentSchedule();
     if (!snap || !current) return;
+    this.undoStack.update((s) => s.slice(0, -1));
     this.redoStack.update((s) => [...s, { cells: structuredClone(current.cells), label: snap.label }]);
     this.upsertSchedule({ ...current, cells: snap.cells });
   }
 
   redo(): void {
-    const snap = this.redoStack().pop();
+    const snap = this.redoStack().at(-1);
     const current = this.currentSchedule();
     if (!snap || !current) return;
+    this.redoStack.update((s) => s.slice(0, -1));
     this.undoStack.update((s) => [...s, { cells: structuredClone(current.cells), label: snap.label }]);
     this.upsertSchedule({ ...current, cells: snap.cells });
   }
@@ -302,6 +312,7 @@ export class AppStateService {
     this.absences.set(state.absences);
     this.preferences.set(state.preferences);
     this.comparisonScenarios.set(state.comparisonScenarios);
+    this.clearEditHistory();
     this.applyTheme();
     this.persist();
     this.notify('success', 'Backup restaurado com sucesso.');

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Shift Planner Brasil">
+  <!-- Calendário semanal: cinco dias de trabalho (branco) e dois de descanso (verde) -->
+  <path fill="#4f46e5" d="M18 4a4 4 0 0 1 4 4v2h20V8a4 4 0 0 1 8 0v2a10 10 0 0 1 10 10v30a10 10 0 0 1-10 10H14A10 10 0 0 1 4 50V20a10 10 0 0 1 10-10V8a4 4 0 0 1 4-4z"/>
+  <g fill="#fff">
+    <rect x="12" y="22" width="8" height="13" rx="2.5"/>
+    <rect x="22.67" y="22" width="8" height="13" rx="2.5"/>
+    <rect x="33.33" y="22" width="8" height="13" rx="2.5"/>
+    <rect x="44" y="22" width="8" height="13" rx="2.5"/>
+    <rect x="12" y="38" width="8" height="13" rx="2.5"/>
+  </g>
+  <g fill="#34d399">
+    <rect x="22.67" y="38" width="13.33" height="13" rx="2.5"/>
+    <rect x="38.67" y="38" width="13.33" height="13" rx="2.5"/>
+  </g>
+</svg>
