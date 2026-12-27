@@ -64,7 +64,17 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "coverageInclude": ["src/app/domain/**/*.ts", "src/app/shared/utils/**/*.ts"],
+            "coverageExclude": ["**/*.spec.ts", "src/app/domain/models/**", "src/app/domain/enums/**"],
+            "coverageThresholds": {
+              "statements": 90,
+              "lines": 90,
+              "functions": 90,
+              "branches": 80
+            }
+          }
         }
       }
     }
