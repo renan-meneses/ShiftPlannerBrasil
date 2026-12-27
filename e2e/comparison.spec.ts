@@ -17,16 +17,31 @@ test.describe('comparativo, catálogo legal e configurações', () => {
     await page.goto('/regras');
     await expect(page.getByText(/CF.*Art\. 7º|Constituição Federal/).first()).toBeVisible();
     await expect(page.getByText(/Portaria MTE/).first()).toBeVisible();
-    await expect(page.getByText(/não atesta|não substitui|não garante/i).first()).toBeVisible();
+    await expect(page.getByText(/não emite parecer jurídico/i).first()).toBeVisible();
   });
 
   test('alterna tema e persiste preferência', async ({ page }) => {
     await page.goto('/configuracoes');
-    await page.getByRole('button', { name: 'Tema escuro' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Tema escuro' }).click();
     await expect(page.locator('html')).toHaveClass(/dark/);
     await page.reload();
     await expect(page.locator('html')).toHaveClass(/dark/);
-    await page.getByRole('button', { name: 'Tema claro' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Tema claro' }).click();
     await expect(page.locator('html')).not.toHaveClass(/dark/);
+  });
+
+  test('densidade compacta altera a interface e persiste', async ({ page }) => {
+    await page.goto('/configuracoes');
+    await page.getByLabel('Densidade da interface').selectOption('compact');
+    await expect(page.locator('html')).toHaveCSS('font-size', '14px');
+    await page.reload();
+    await expect(page.locator('html')).toHaveCSS('font-size', '14px');
+  });
+
+  test('linha do tempo exibe as datas de vigência corretamente', async ({ page }) => {
+    await page.goto('/regras');
+    await expect(page.getByText('Até 15/12/2026', { exact: true })).toBeVisible();
+    await expect(page.getByText('De 16/12/2026 a 15/12/2027', { exact: true })).toBeVisible();
+    await expect(page.getByText('De 16/12/2027 em diante', { exact: true })).toBeVisible();
   });
 });

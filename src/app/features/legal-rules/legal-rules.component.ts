@@ -25,7 +25,7 @@ import { RuleCategory, ValidationSeverity } from '../../domain/enums/regime.enum
           @for (phase of service.phases; track phase.regime) {
             <div class="border rounded-lg p-3 text-sm">
               <div class="font-semibold text-indigo-600 dark:text-indigo-400">{{ phase.label }}</div>
-              <div class="text-xs muted mt-1">{{ phase.effectiveFrom === '1900-01-01' ? 'Até' : 'De' }} {{ phase.effectiveTo ? '15/' + sliceDate(phase.effectiveTo) : '16/' + sliceDate(phase.effectiveFrom) }}{{ phase.effectiveTo ? '' : ' em diante' }}</div>
+              <div class="text-xs muted mt-1">{{ phase.effectiveFrom === '1900-01-01' ? 'Até' : phase.effectiveTo ? 'De ' + sliceDate(phase.effectiveFrom) + ' a' : 'De' }} {{ phase.effectiveTo ? sliceDate(phase.effectiveTo) : sliceDate(phase.effectiveFrom) }}{{ phase.effectiveTo ? '' : ' em diante' }}</div>
               <div class="mt-2">{{ phase.weeklyMinutes / 60 }}h semanais · {{ phase.minWeeklyOffDays }} folga(s)</div>
               <div class="text-xs muted mt-1">{{ phase.legalReference }}</div>
             </div>
