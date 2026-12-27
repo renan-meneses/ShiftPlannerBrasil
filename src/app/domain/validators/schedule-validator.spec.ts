@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, dayOfWeek, monthDays } from '../../shared/utils/date.utils';
 import { CellCode } from '../enums/regime.enum';
-import { AbsenceRecord, Employee, ScheduleCell, Shift } from '../models/domain.models';
+import { AbsenceRecord, Employee, ScheduleCell } from '../models/domain.models';
 import { SHIFTS, makeConfig, makeEmployee, makeSchedule, makeShift } from '../../testing/fixtures';
 import { validateSchedule, ValidationInput } from './schedule-validator';
-
-const shiftById = (id: string): Shift => SHIFTS.find((s) => s.id === id)!;
 
 function cellsForRange(
   employeeId: string,
@@ -251,6 +249,27 @@ describe('validateSchedule — regras versionadas', () => {
     expect(general.issues.some((i) => i.ruleId === 'REVEZAMENTO-DOMINICAL-GERAL' && i.severity === 'violacao')).toBe(false);
   });
 
+  it('exige 24h + 11h em uma folga isolada, mas não acusa quem ficou uma semana inteira de folga', () => {
+    const emp = makeEmployee({ id: 'e1', sexo: 'M' });
+    const flagged = (first: string, second: string) => {
+      const cells = cellsForRange('e1', '2027-02-01', '2027-02-28', (date) =>
+        date === first ? { code: 'T', shiftId: 'tarde' } : date === second ? { code: 'T', shiftId: 'manha' } : { code: 'F' });
+      return validateSchedule(inputFor(emp, '2027-02', cells)).issues.some((i) => i.ruleId === 'DESCANSO-SEMANAL-24H' && i.date === second);
+    };
+    expect(flagged('2027-02-02', '2027-02-04')).toBe(true);
+    expect(flagged('2027-02-02', '2027-02-16')).toBe(false);
+  });
+
+  it('considera folgas dominicais do início do mês mesmo sem histórico anterior', () => {
+    // Domingos de fevereiro/2027: 7 (folga), 14 (trabalho), 21 (folga), 28 (trabalho)
+    const cells = cellsForRange('e1', '2027-02-01', '2027-02-28', (date) => ({
+      code: ['2027-02-14', '2027-02-28'].includes(date) ? 'T' : 'F',
+      shiftId: 'curto-4h',
+    }));
+    const res = validateSchedule(inputFor(makeEmployee({ id: 'e1', sexo: 'F' }), '2027-02', cells));
+    expect(res.issues.some((i) => i.ruleId === 'REVEZAMENTO-DOMINICAL-FEMININO' && i.severity === 'violacao')).toBe(false);
+  });
+
   it('marca Pendente para autorização de 12x36 e calcula média mensal proporcional (inclusive ano bissexto)', () => {
     const emp = makeEmployee({
       id: 'e1',
@@ -321,6 +340,8 @@ describe('validateSchedule — regras versionadas', () => {
       code: dayOfWeek(date) === 0 || dayOfWeek(date) === 6 ? 'F' : 'T',
       shiftId: dayOfWeek(date) === 0 || dayOfWeek(date) === 6 ? undefined : 'comercial',
     }));
+    const compliant2027 = validateSchedule(inputFor(emp40, '2027-12', cells2027));
+    expect(compliant2027.issues.some((i) => i.ruleId === 'HORAS-EXTRAS')).toBe(false);
     const cells42 = cellsForRange('e1', '2027-12-01', '2027-12-31', (date) => ({
       code: dayOfWeek(date) === 0 || dayOfWeek(date) === 6 ? 'F' : 'T',
       shiftId: dayOfWeek(date) === 0 || dayOfWeek(date) === 6 ? undefined : 'linear-8h24',

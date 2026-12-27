@@ -48,6 +48,8 @@ interface Feasibility {
   maxDailyDemand: number;
 }
 
+type Grid = Map<string, Map<string, Assigned>>;
+
 const WORK_LIMIT_ATTEMPTS = 4;
 const OPTIMIZATION_PASSES = 5;
 
@@ -72,6 +74,12 @@ export function generateSchedule(input: GenerationInput): GenerationOutput {
       if (c.locked) locked.set(`${c.employeeId}|${c.date}`, { code: c.code, shiftId: c.shiftId, minutes: c.minutes, locked: true });
     }
     if (locked.size) suggestions.push(`${locked.size} célula(s) bloqueada(s) preservada(s).`);
+  }
+
+  const history: Grid = new Map();
+  for (const c of historyCells) {
+    if (!history.has(c.employeeId)) history.set(c.employeeId, new Map());
+    history.get(c.employeeId)!.set(c.date, { code: c.code, shiftId: c.shiftId, minutes: c.minutes });
   }
 
   // grid[employeeId][date] = Assigned
@@ -102,7 +110,7 @@ export function generateSchedule(input: GenerationInput): GenerationOutput {
   buildRestPatterns(employees, dates, config, grid, historyCells);
 
   // 2. 12x36 duty cycle: alternate 12h duty / 36h rest with monthly average cap.
-  build12x36Cycles(employees, dates, shiftById, config, grid);
+  build12x36Cycles(employees, dates, shiftById, config, grid, history);
 
   // 3. Greedy coverage assignment per date and shift, ordered by highest deficit.
   const assignedMinutes = new Map<string, number>();
@@ -139,7 +147,7 @@ export function generateSchedule(input: GenerationInput): GenerationOutput {
       if (needed === 0) continue;
 
       const candidates = employees
-        .filter((e) => canAssign(e, date, { code: 'T', shiftId: shift.id }, grid, dates, historyCells, shiftById, config.sector))
+        .filter((e) => canAssign(e, date, { code: 'T', shiftId: shift.id }, grid, history, shiftById, config.sector))
         .sort((a, b) => {
           const scoreA = candidateScore(a, date, shift, duration, assignedMinutes, assignedWeekend, config, grid);
           const scoreB = candidateScore(b, date, shift, duration, assignedMinutes, assignedWeekend, config, grid);
@@ -188,8 +196,10 @@ export function generateSchedule(input: GenerationInput): GenerationOutput {
           // Only swap when shifts are compatible and hard constraints remain satisfiable.
           const nextA: Assigned = cellB ? { ...cellB } : { code: 'F' };
           const nextB: Assigned = cellA ? { ...cellA } : { code: 'F' };
-          if (isWorkingCode(nextA.code) && !canAssign(a, date, nextA, grid, dates, historyCells, shiftById, config.sector, true)) continue;
-          if (isWorkingCode(nextB.code) && !canAssign(b, date, nextB, grid, dates, historyCells, shiftById, config.sector, true)) continue;
+          if (isWorkingCode(nextA.code) && !canAssign(a, date, nextA, grid, history, shiftById, config.sector)) continue;
+          if (isWorkingCode(nextB.code) && !canAssign(b, date, nextB, grid, history, shiftById, config.sector)) continue;
+          if (!isWorkingCode(nextA.code) && !canRest(a, date, grid, history, shiftById)) continue;
+          if (!isWorkingCode(nextB.code) && !canRest(b, date, grid, history, shiftById)) continue;
           const before = softScorePair(a, b, date, cellA, cellB, assignedMinutes, assignedWeekend, dow);
           const after = softScorePair(a, b, date, nextA, nextB, assignedMinutes, assignedWeekend, dow);
           if (after < before - 0.01) {
@@ -368,7 +378,8 @@ function build12x36Cycles(
   dates: string[],
   shiftById: Map<string, Shift>,
   config: ScheduleConfig,
-  grid: Map<string, Map<string, Assigned>>,
+  grid: Grid,
+  history: Grid,
 ): void {
   const plantaoShift = [...shiftById.values()].find((s) => s.id === 'plantao-12x36')
     ?? [...shiftById.values()].find((s) => shiftDurationMinutes(s.startMinute, s.endMinute, s.breakMinutes) >= 12 * 60);
@@ -382,12 +393,13 @@ function build12x36Cycles(
   employees.forEach((emp) => {
     if (emp.regime !== '12x36') return;
     const map = grid.get(emp.id)!;
-    const anchor = emp.cycleAnchorDate ?? dates[0];
-    const offset = Math.max(0, diffDays(anchor, dates[0]) % 2);
+    // The alternation continues from the anchor or the last recorded duty, never restarting on day 1.
+    const lastDuty = [...(history.get(emp.id) ?? [])].filter(([, a]) => a.code === 'P').map(([d]) => d).sort().at(-1);
+    const anchor = emp.cycleAnchorDate ?? lastDuty ?? dates[0];
     let duties = 0;
     for (const d of dates) {
       if (map.has(d)) continue;
-      const parity = (diffDays(anchor, d) + offset) % 2 === 0;
+      const parity = diffDays(anchor, d) % 2 === 0;
       if (parity && duties < maxDuties) {
         map.set(d, { code: 'P', shiftId, minutes: 12 * 60 });
         duties++;
@@ -402,18 +414,19 @@ function canAssign(
   emp: Employee,
   date: string,
   proposed: Assigned,
-  grid: Map<string, Map<string, Assigned>>,
-  dates: string[],
-  historyCells: ScheduleCell[],
+  grid: Grid,
+  history: Grid,
   shiftById: Map<string, Shift>,
   sector: ScheduleConfig['sector'],
-  ignoreCoverage = false,
 ): boolean {
   if (proposed.locked) return false;
   if (!isWorkingCode(proposed.code)) return true;
-  const map = grid.get(emp.id)!;
+  const assignedOn = (d: string): Assigned | undefined => grid.get(emp.id)!.get(d) ?? history.get(emp.id)?.get(d);
+  const worksOn = (d: string): boolean => isWorkingCode(assignedOn(d)?.code ?? 'F');
   const shift = shiftById.get(proposed.shiftId ?? emp.defaultShiftId);
   if (!shift) return false;
+  // 12x36 staff only work their own duty shift: extra shifts break the 36h rest and the monthly average.
+  if (emp.regime === '12x36' && shift.id !== emp.defaultShiftId) return false;
   const startMinute = shift.startMinute;
   const endMinute = shift.endMinute;
   const duration = shiftDurationMinutes(startMinute, endMinute, shift.breakMinutes);
@@ -422,12 +435,10 @@ function canAssign(
   if (emp.availability.some((r) => r.date === date)) return false;
 
   // Interday rest with neighbours (11h, or 36h for plantão).
-  const ordered = [...dates, ...historyCells.filter((c) => c.employeeId === emp.id).map((c) => c.date)].sort();
-  const idx = ordered.indexOf(date);
-  const neighbours = [ordered[idx - 1], ordered[idx + 1]].filter(Boolean);
+  const neighbours = [addDays(date, -1), addDays(date, 1)];
   const proposedEndMinute = endMinute <= startMinute ? endMinute + 1440 : endMinute;
   for (const n of neighbours) {
-    const nAssigned = n === date ? proposed : map.get(n) ?? { code: 'F' as CellCode };
+    const nAssigned = assignedOn(n);
     if (!nAssigned || !isWorkingCode(nAssigned.code)) continue;
     const nShift = shiftById.get(nAssigned.shiftId ?? emp.defaultShiftId);
     if (!nShift) continue;
@@ -442,21 +453,18 @@ function canAssign(
     if (gap < minRest) return false;
   }
 
-  // Max 6 consecutive work days (within visible grid).
-  let streak = 1;
-  let cursor = idx - 1;
-  while (cursor >= 0) {
-    const a = map.get(ordered[cursor]);
-    if (!a || !isWorkingCode(a.code)) break;
-    streak++;
-    cursor--;
+  if (emp.regime !== '12x36' && proposed.code !== 'P') {
+    const previous = nearestWork(emp, date, -1, grid, history);
+    const next = nearestWork(emp, date, 1, grid, history);
+    const current = { date, assigned: proposed };
+    if (previous && !hasRestBetween(emp, previous, current, shiftById)) return false;
+    if (next && !hasRestBetween(emp, current, next, shiftById)) return false;
   }
-  cursor = idx + 1;
-  while (cursor < ordered.length) {
-    const a = map.get(ordered[cursor]);
-    if (!a || !isWorkingCode(a.code)) break;
-    streak++;
-    cursor++;
+
+  // Max 6 consecutive work days, including the previous months.
+  let streak = 1;
+  for (const step of [-1, 1]) {
+    for (let d = addDays(date, step); streak <= 6 && worksOn(d); d = addDays(d, step)) streak++;
   }
   if (emp.regime !== '12x36' && streak > 6) return false;
 
@@ -472,7 +480,7 @@ function canAssign(
   let workDays = 1;
   for (const wd of weekDates) {
     if (wd === date) continue;
-    const a = map.get(wd);
+    const a = assignedOn(wd);
     if (a && isWorkingCode(a.code)) {
       weekMinutes += a.minutes ?? shiftMinutesForCell({ employeeId: emp.id, date: wd, code: a.code, shiftId: a.shiftId }, shiftById.get(a.shiftId ?? emp.defaultShiftId), emp);
       workDays++;
@@ -482,30 +490,51 @@ function canAssign(
   if (weekMinutes > weeklyLimit) return false;
   if (emp.regime !== '12x36' && workDays > 6) return false;
 
-  // Sunday rotation check for the date's week
-  const cadence = emp.sexo === 'F' ? 2 : needsCommerceRule(sector) ? 3 : 4;
+  // Sunday rotation: at least one Sunday off within every cadence window.
   if (dayOfWeek(date) === 0 && emp.regime !== '12x36') {
-    const weekIdx = Math.round(diffDays(isoWeekStart(dates[0]), isoWeekStart(date)) / 7);
-    if ((empIdxOf(emp, grid) + weekIdx) % cadence !== 0 && !ignoreCoverage) {
-      // Allow if historical/rest pattern already grants a Sunday off within cadence.
-      let consecutive = 0;
-      for (let w = 0; w < cadence; w++) {
-        const sun = addDays(date, -(w * 7));
-        if (dayOfWeek(sun) === 0) {
-          const a = sun === date ? proposed : map.get(sun) ?? grid.get(emp.id)?.get(sun);
-          if (!a || !isWorkingCode(a.code)) break;
-          consecutive++;
-        }
-      }
-      if (consecutive >= cadence) return false;
+    const cadence = emp.sexo === 'F' ? 2 : needsCommerceRule(sector) ? 3 : 4;
+    let workedSundays = 1;
+    for (const step of [-7, 7]) {
+      for (let d = addDays(date, step); workedSundays < cadence && worksOn(d); d = addDays(d, step)) workedSundays++;
     }
+    if (workedSundays >= cadence) return false;
   }
 
   return true;
 }
 
-function empIdxOf(emp: Employee, grid: Map<string, Map<string, Assigned>>): number {
-  return [...grid.keys()].indexOf(emp.id);
+interface WorkedDay {
+  date: string;
+  assigned: Assigned;
+}
+
+/** Nearest worked day within a week; a longer break already contains every weekly rest. */
+function nearestWork(emp: Employee, date: string, step: 1 | -1, grid: Grid, history: Grid): WorkedDay | undefined {
+  for (let i = 1; i <= 7; i++) {
+    const day = addDays(date, step * i);
+    const assigned = grid.get(emp.id)!.get(day) ?? history.get(emp.id)?.get(day);
+    if (assigned && isWorkingCode(assigned.code)) return { date: day, assigned };
+  }
+  return undefined;
+}
+
+/** Each rest day adds 24h to the 11h interval between the surrounding shifts. */
+function hasRestBetween(emp: Employee, from: WorkedDay, to: WorkedDay, shiftById: Map<string, Shift>): boolean {
+  const fromShift = shiftById.get(from.assigned.shiftId ?? emp.defaultShiftId);
+  const toShift = shiftById.get(to.assigned.shiftId ?? emp.defaultShiftId);
+  if (!fromShift || !toShift) return true;
+  const days = diffDays(from.date, to.date);
+  if (days > 7) return true;
+  const end = fromShift.endMinute <= fromShift.startMinute ? fromShift.endMinute + 1440 : fromShift.endMinute;
+  return days * 1440 + toShift.startMinute - end >= ((days - 1) * 24 + 11) * 60;
+}
+
+/** Turning a worked day into rest joins the neighbouring intervals, which must still be long enough. */
+function canRest(emp: Employee, date: string, grid: Grid, history: Grid, shiftById: Map<string, Shift>): boolean {
+  if (emp.regime === '12x36') return true;
+  const previous = nearestWork(emp, date, -1, grid, history);
+  const next = nearestWork(emp, date, 1, grid, history);
+  return !previous || !next || hasRestBetween(emp, previous, next, shiftById);
 }
 
 function needsCommerceRule(sector: ScheduleConfig['sector']): boolean {

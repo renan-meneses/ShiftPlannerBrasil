@@ -275,7 +275,8 @@ export function validateSchedule(input: ValidationInput): ValidationResult {
             );
           }
           // Each weekly rest day = 24h consecutive, accumulated with the 11h interday interval.
-          if (offDaysBetween >= 1 && gap < (offDaysBetween * 24 + 11) * 60 && monthDateSet.has(cell.date)) {
+          // A full week off already contains every weekly rest, whatever the surrounding shifts.
+          if (offDaysBetween >= 1 && offDaysBetween < 7 && gap < (offDaysBetween * 24 + 11) * 60 && monthDateSet.has(cell.date)) {
             check('DESCANSO-SEMANAL-24H');
             issues.push(
               makeIssue(
@@ -562,9 +563,7 @@ export function validateSchedule(input: ValidationInput): ValidationResult {
             ),
           );
         }
-        continue;
-      }
-      if (weeksWithoutSundayOff > rotation.maxWeeks && monthDateSet.has(sunday.date)) {
+      } else if (weeksWithoutSundayOff > rotation.maxWeeks && monthDateSet.has(sunday.date)) {
         issues.push(
           makeIssue(
             {
