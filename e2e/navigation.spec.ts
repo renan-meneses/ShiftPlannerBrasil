@@ -13,7 +13,7 @@ const ROUTES = [
 ];
 
 test.describe('navegação e responsividade', () => {
-  test('todas as rotas carregam sem erros de console', async ({ page }) => {
+  test('todas as rotas carregam sem erros de console', async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
@@ -21,6 +21,7 @@ test.describe('navegação e responsividade', () => {
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/');
+    if (testInfo.project.name === 'mobile-chromium') await page.getByRole('button', { name: 'Abrir menu' }).click();
     await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
 
     for (const [path, heading] of ROUTES) {
